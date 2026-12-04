@@ -186,8 +186,89 @@ func buildListSubjectsRegularBlocks(plan ListPlan) ([]TypedQueryBlock, error) {
 	if plan.AllowWildcard && plan.HasExclusion {
 		blocks = append(blocks, buildListSubjectsNarrowedWildcardBlock(plan))
 	}
+	blocks = append(blocks, buildListSubjectsReincludedBlocks(plan)...)
 
 	return blocks, nil
+}
+
+// buildListSubjectsReincludedBlocks lists the users that a nested exclusion in
+// the subtract takes back out of it: with `everyone but not (member but not
+// banned)`, a banned member is not subtracted and keeps the wildcard grant.
+// OpenFGA lists such a user beside '*', which tells them apart from the
+// members the subtract removes. The other blocks only name subjects with their
+// own grant tuples, so offer the subjects the subtract's base names, kept by
+// the full check. A relation that cannot surface '*' needs no such block: a
+// subject the check keeps there has a grant of its own, which the other
+// blocks list.
+func buildListSubjectsReincludedBlocks(plan ListPlan) []TypedQueryBlock {
+	relations := reincludedSubjectRelations(plan)
+	if !plan.AllowWildcard || len(relations) == 0 {
+		return nil
+	}
+	subject := Col{Table: "t", Column: "subject_id"}
+	q := Tuples(plan.DatabaseSchema, "t").
+		ObjectType(plan.ObjectType).
+		Relations(relations...).
+		Where(
+			Eq{Left: Col{Table: "t", Column: "object_id"}, Right: ObjectID},
+			Eq{Left: Col{Table: "t", Column: "subject_type"}, Right: Param("p_subject_type")},
+			NoUserset{Source: subject},
+			Ne{Left: subject, Right: Lit("*")},
+			subjectCheck(plan.DatabaseSchema, plan.graph(), plan.Relation, plan.ObjectType, subject),
+		).
+		SelectCol("subject_id").
+		Distinct()
+	return []TypedQueryBlock{{
+		Comments: []string{"-- Users a nested exclusion in the subtract re-includes"},
+		Query:    q.Build(),
+	}}
+}
+
+// withReincludedSubjects adds the plan's re-included subjects to tail, a
+// wildcard tail query, which lists '*' without them (see
+// wildcardSubjectsTailWhere).
+func withReincludedSubjects(plan ListPlan, tail SQLer) SQLer {
+	blocks := buildListSubjectsReincludedBlocks(plan)
+	if len(blocks) == 0 {
+		return tail
+	}
+	return Raw(RenderUnionBlocks(append([]QueryBlock{{Query: tail}}, renderTypedQueryBlocks(blocks)...)))
+}
+
+// reincludedSubjectRelations returns the relations whose tuples name the
+// subjects that an exclusion nested in the plan's subtract can re-include:
+// the same-object grants of the subtracted relation when it has an exclusion
+// of its own (`but not blocked`, blocked: member but not banned), or of the
+// base of an inline one (`but not (member but not banned)`).
+//
+// OpenFGA re-includes a user only when the nested exclusion is the whole
+// subtract and reports the user itself. A union drops the users its operands
+// report as removed, and an intersection only names the users every operand
+// has, so a relation with several subtracted terms, or one whose nested base
+// intersects, returns nil and lists '*' alone.
+func reincludedSubjectRelations(plan ListPlan) []string {
+	a, g := plan.Analysis, plan.graph()
+	var base string
+	switch {
+	case len(a.ExcludedRelations) == 1 && len(a.ExcludedIntersectionGroups) == 0 && len(a.ExcludedParentRelations) == 0:
+		if excluded := g.lookup[a.ObjectType+"."+a.ExcludedRelations[0]]; excluded != nil && excluded.Features.HasExclusion {
+			base = excluded.Relation
+		}
+	case len(a.ExcludedRelations) == 0 && len(a.ExcludedIntersectionGroups) == 1 && len(a.ExcludedParentRelations) == 0:
+		if parts := a.ExcludedIntersectionGroups[0].Parts; len(parts) == 1 && parts[0].ExcludedRelation != "" && !parts[0].IsThis && parts[0].ParentRelation == nil {
+			base = parts[0].Relation
+		}
+	}
+	if base == "" {
+		return nil
+	}
+	grants := g.sameObjectGrants(a.ObjectType, base)
+	for _, rel := range grants {
+		if ra := g.lookup[a.ObjectType+"."+rel]; ra != nil && ra.Features.HasIntersection {
+			return nil
+		}
+	}
+	return grants
 }
 
 // buildListSubjectsNarrowedWildcardBlock lists the users a wildcard grant

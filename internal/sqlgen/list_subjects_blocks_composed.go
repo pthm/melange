@@ -18,7 +18,7 @@ func BuildListSubjectsComposedBlocks(plan ListPlan) (ComposedSubjectsBlockSet, e
 	return ComposedSubjectsBlockSet{
 		SelfBlock:           buildComposedSubjectsSelfBlock(plan),
 		UsersetFilterBlocks: candidateBlocks,
-		RegularBlocks:       candidateBlocks,
+		RegularBlocks:       slices.Concat(candidateBlocks, buildListSubjectsReincludedBlocks(plan)),
 		AllowedSubjectTypes: plan.AllowedSubjectTypes,
 		HasExclusions:       len(exclusions.BuildPredicates()) > 0,
 		AnchorType:          anchor.AnchorType,

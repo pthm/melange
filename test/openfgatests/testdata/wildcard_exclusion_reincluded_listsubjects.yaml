@@ -1,0 +1,470 @@
+# A wildcard grant minus a nested exclusion (`everyone but not (member but not
+# banned)`): the subtract names its base users and re-includes the ones its own
+# exclusion removes. OpenFGA lists those users beside user:*, so a caller can
+# tell alice (re-included) from bob (subtracted). The upstream cases
+# base_pure_wildcard_exclusion_includes_user and
+# nested_exclusion_base_wildcard_granted_by_other_parent (OpenFGA 1.23.0) pin
+# the same behaviour.
+#
+# One case per list_subjects strategy, then the shapes where OpenFGA lists
+# user:* alone. Every expectation was validated with MELANGE_OPENFGA_ORACLE=1.
+tests:
+  - name: wildcard_exclusion_reincluded_direct
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type document
+            relations
+              define everyone: [user:*]
+              define member: [user]
+              define banned: [user]
+              define viewer: everyone but not (member but not banned)
+        tuples:
+          - user: user:*
+            relation: everyone
+            object: document:1
+          - user: user:alice
+            relation: member
+            object: document:1
+          - user: user:bob
+            relation: member
+            object: document:1
+          - user: user:alice
+            relation: banned
+            object: document:1
+          - user: user:carol
+            relation: banned
+            object: document:1
+        checkAssertions:
+          - tuple:
+              user: user:alice
+              relation: viewer
+              object: document:1
+            expectation: true
+          - tuple:
+              user: user:bob
+              relation: viewer
+              object: document:1
+            expectation: false
+          - tuple:
+              user: user:carol
+              relation: viewer
+              object: document:1
+            expectation: true
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:*
+              - user:alice
+
+  - name: wildcard_exclusion_reincluded_direct_assignable
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type document
+            relations
+              define member: [user]
+              define banned: [user]
+              define viewer: [user, user:*] but not (member but not banned)
+        tuples:
+          - user: user:*
+            relation: viewer
+            object: document:1
+          - user: user:erin
+            relation: viewer
+            object: document:1
+          - user: user:alice
+            relation: member
+            object: document:1
+          - user: user:bob
+            relation: member
+            object: document:1
+          - user: user:alice
+            relation: banned
+            object: document:1
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:*
+              - user:alice
+              - user:erin
+
+  - name: wildcard_exclusion_reincluded_named
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type document
+            relations
+              define everyone: [user:*]
+              define member: [user]
+              define banned: [user]
+              define blocked: member but not banned
+              define viewer: everyone but not blocked
+        tuples:
+          - user: user:*
+            relation: everyone
+            object: document:1
+          - user: user:alice
+            relation: member
+            object: document:1
+          - user: user:bob
+            relation: member
+            object: document:1
+          - user: user:alice
+            relation: banned
+            object: document:1
+          - user: user:carol
+            relation: banned
+            object: document:1
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:*
+              - user:alice
+
+  - name: wildcard_exclusion_reincluded_parent
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type folder
+            relations
+              define viewer: [user:*]
+          type document
+            relations
+              define parent: [folder]
+              define member: [user]
+              define banned: [user]
+              define viewer: viewer from parent but not (member but not banned)
+        tuples:
+          - user: user:*
+            relation: viewer
+            object: folder:1
+          - user: folder:1
+            relation: parent
+            object: document:1
+          - user: user:alice
+            relation: member
+            object: document:1
+          - user: user:bob
+            relation: member
+            object: document:1
+          - user: user:alice
+            relation: banned
+            object: document:1
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:*
+              - user:alice
+
+  - name: wildcard_exclusion_reincluded_recursive_parent
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type folder
+            relations
+              define parent: [folder]
+              define member: [user]
+              define banned: [user]
+              define viewer: ([user:*] or viewer from parent) but not (member but not banned)
+        tuples:
+          - user: user:*
+            relation: viewer
+            object: folder:child
+          - user: folder:root
+            relation: parent
+            object: folder:child
+          - user: user:alice
+            relation: member
+            object: folder:child
+          - user: user:bob
+            relation: member
+            object: folder:child
+          - user: user:alice
+            relation: banned
+            object: folder:child
+        listUsersAssertions:
+          - request:
+              object: folder:child
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:*
+              - user:alice
+
+  - name: wildcard_exclusion_reincluded_userset
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type group
+            relations
+              define member: [user, user:*]
+          type document
+            relations
+              define member: [user]
+              define banned: [user]
+              define viewer: [group#member] but not (member but not banned)
+        tuples:
+          - user: user:*
+            relation: member
+            object: group:all
+          - user: group:all#member
+            relation: viewer
+            object: document:1
+          - user: user:alice
+            relation: member
+            object: document:1
+          - user: user:bob
+            relation: member
+            object: document:1
+          - user: user:alice
+            relation: banned
+            object: document:1
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:*
+              - user:alice
+
+  - name: wildcard_exclusion_reincluded_selfref_userset
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type group
+            relations
+              define blocked: [user]
+              define banned: [user]
+              define member: [user, user:*, group#member] but not (blocked but not banned)
+        tuples:
+          - user: user:*
+            relation: member
+            object: group:a
+          - user: group:a#member
+            relation: member
+            object: group:b
+          - user: user:alice
+            relation: blocked
+            object: group:a
+          - user: user:alice
+            relation: banned
+            object: group:a
+          - user: user:bob
+            relation: blocked
+            object: group:a
+        listUsersAssertions:
+          - request:
+              object: group:a
+              relation: member
+              filters:
+                - user
+            expectation:
+              - user:*
+              - user:alice
+
+  # A relation that implies the exclusion lists the same users.
+  - name: wildcard_exclusion_reincluded_implied
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type document
+            relations
+              define everyone: [user:*]
+              define member: [user]
+              define banned: [user]
+              define viewer: everyone but not (member but not banned)
+              define can_view: viewer
+        tuples:
+          - user: user:*
+            relation: everyone
+            object: document:1
+          - user: user:alice
+            relation: member
+            object: document:1
+          - user: user:alice
+            relation: banned
+            object: document:1
+          - user: user:bob
+            relation: member
+            object: document:1
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: can_view
+              filters:
+                - user
+            expectation:
+              - user:*
+              - user:alice
+
+  # Not re-included: carol is only named by the nested subtract, dave by an
+  # unrelated relation, and the intersection in the last subtract negates no one.
+  - name: wildcard_exclusion_reincluded_only_named_base
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type document
+            relations
+              define everyone: [user:*]
+              define owner: [user]
+              define member: [user]
+              define banned: [user]
+              define viewer: everyone but not (member but not banned)
+              define reader: everyone but not (member and banned)
+        tuples:
+          - user: user:*
+            relation: everyone
+            object: document:1
+          - user: user:dave
+            relation: owner
+            object: document:1
+          - user: user:carol
+            relation: banned
+            object: document:1
+          - user: user:bob
+            relation: member
+            object: document:1
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:*
+          - request:
+              object: document:1
+              relation: reader
+              filters:
+                - user
+            expectation:
+              - user:*
+
+  # A union in the subtract drops the users its operands report as removed:
+  # zed is a banned member and not an admin, but is not listed.
+  - name: wildcard_exclusion_reincluded_not_through_union
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type document
+            relations
+              define everyone: [user:*]
+              define member: [user]
+              define banned: [user]
+              define admin: [user]
+              define viewer: everyone but not ((member but not banned) or admin)
+        tuples:
+          - user: user:*
+            relation: everyone
+            object: document:1
+          - user: user:alice
+            relation: member
+            object: document:1
+          - user: user:alice
+            relation: banned
+            object: document:1
+          - user: user:alice
+            relation: admin
+            object: document:1
+          - user: user:zed
+            relation: member
+            object: document:1
+          - user: user:zed
+            relation: banned
+            object: document:1
+        checkAssertions:
+          - tuple:
+              user: user:alice
+              relation: viewer
+              object: document:1
+            expectation: false
+          - tuple:
+              user: user:zed
+              relation: viewer
+              object: document:1
+            expectation: true
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:*
+
+  # Without a wildcard tuple a re-included user has no grant: only erin is listed.
+  - name: wildcard_exclusion_reincluded_needs_wildcard
+    stages:
+      - model: |
+          model
+            schema 1.1
+          type user
+          type document
+            relations
+              define member: [user]
+              define banned: [user]
+              define viewer: [user, user:*] but not (member but not banned)
+        tuples:
+          - user: user:erin
+            relation: viewer
+            object: document:1
+          - user: user:alice
+            relation: member
+            object: document:1
+          - user: user:alice
+            relation: banned
+            object: document:1
+          - user: user:bob
+            relation: member
+            object: document:1
+          - user: user:bob
+            relation: viewer
+            object: document:1
+        listUsersAssertions:
+          - request:
+              object: document:1
+              relation: viewer
+              filters:
+                - user
+            expectation:
+              - user:erin
