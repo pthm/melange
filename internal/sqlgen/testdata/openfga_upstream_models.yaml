@@ -435,6 +435,231 @@ tests:
           define editor: [user]
           define owner: [user]
           define viewer: (writer but not editor) but not owner
+- name: exclusion_of_exclusion_under_base_wildcard_carveout
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define everyone: [user:*]
+          define member: [user]
+          define viewer: (everyone but not member) but not (member but not member)
+- name: base_pure_wildcard_exclusion_includes_user
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define everyone: [user:*]
+          define member: [user]
+          define viewer: everyone but not (member but not member)
+- name: nested_exclusion_intersection_wrapped_wildcard_base
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define everyone: [user:*]
+          define member: [user]
+          define viewer: ((everyone but not member) and everyone) but not (member but not member)
+- name: nested_exclusion_union_wrapped_wildcard_base
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define everyone: [user:*]
+          define member: [user]
+          define banned: [user]
+          define viewer: ((everyone but not member) or (everyone but not banned)) but not (member but not member)
+- name: nested_exclusion_base_user_granted_by_other_parent
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type folder
+        relations
+          define everyone: [user:*]
+          define banned: [user]
+          define allowed: [user]
+          define viewer: (everyone but not banned) or allowed
+
+      type document
+        relations
+          define parent: [folder]
+          define member: [user]
+          define viewer: viewer from parent but not (member but not member)
+- name: nested_exclusion_base_wildcard_granted_by_other_parent
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type folder
+        relations
+          define everyone: [user:*]
+          define banned: [user]
+          define viewer: everyone but not banned
+
+      type document
+        relations
+          define parent: [folder]
+          define member: [user]
+          define viewer: viewer from parent but not (member but not member)
+- name: nested_exclusion_base_union_regrants_wildcard_user
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define everyone: [user, user:*]
+          define everyone2: [user:*]
+          define member: [user]
+          define viewer: ((everyone but not member) or everyone2) but not (member but not member)
+- name: exclusion_wildcard_base_minus_union_carveout
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define everyone: [user:*]
+          define member: [user]
+          define banned: [user]
+          define viewer: everyone but not ((everyone but not member) or banned)
+- name: exclusion_user_base_minus_union_carveout
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define everyone: [user:*]
+          define member: [user]
+          define banned: [user]
+          define viewer: [user] but not ((everyone but not member) or banned)
+- name: exclusion_wildcard_base_minus_union_of_carveouts
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define everyone: [user:*]
+          define member: [user]
+          define banned: [user]
+          define viewer: everyone but not ((everyone but not member) or (everyone but not banned))
+- name: exclusion_subtract_wildcard_and_userset_no_relation
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type group
+        relations
+          define member: [user]
+          define banned: [user]
+          define allowed: member but not banned
+
+      type document
+        relations
+          define everyone: [user:*]
+          define blocked: [user:*, group#allowed]
+          define viewer: everyone but not blocked
+- name: nested_exclusion_in_both_base_and_subtract
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type document
+        relations
+          define member: [user]
+          define viewer: (member but not member) but not (member but not member)
+- name: union_wildcard_exclusion_then_intersection
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type group
+        relations
+          define everyone: [user:*]
+          define banned: [user]
+          define allowed: everyone but not banned
+
+      type document
+        relations
+          define everyone: [user:*]
+          define everyone2: [user:*]
+          define banned: [user]
+          define other: [user]
+          define rel2: [user]
+          define src: [user, user:*, group#allowed]
+          define base_excl: everyone but not banned
+          define viewer: (base_excl or other) and rel2
+          define viewer_wc: (base_excl or everyone2) and rel2
+          define viewer_src: (src or other) and rel2
+          define src_excl: src but not banned
+          define viewer_src_excl: (src_excl or other) and rel2
+- name: user_through_multiple_paths_with_nested_exclusion
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type group
+        relations
+          define member: [user]
+          define everyone: [user:*]
+          define banned: [user]
+          define allowed: member but not banned
+          define allowed_wc: everyone but not banned
+
+      type document
+        relations
+          define parent: [group]
+          define editor: [user]
+          define nobody: [user]
+          define rel2: [user]
+          define direct: [user, group#allowed]
+          define ttu: allowed from parent
+          define blocked: [user, group#allowed]
+          define viewer_sub: editor but not blocked
+          define viewer_sub_ttu: editor but not ttu
+          define viewer_base: direct but not nobody
+          define src: [user:*, group#allowed_wc]
+          define src_excl: src but not nobody
+          define viewer_and: src and rel2
+          define viewer_and_excl: src_excl and rel2
 - name: exclusion_and_exclusion_in_base_with_wildcard
   stages:
   - model: |
@@ -2131,3 +2356,19 @@ tests:
       type resource
         relations
           define access: [scopeA#public, scopeB#verified]
+- name: wildcard_and_user_same_object_exclusion
+  stages:
+  - model: |
+      model
+        schema 1.1
+      type user
+
+      type group
+        relations
+          define viewer: [user, user:*]
+          define blocked: [user]
+          define allowed: viewer but not blocked
+
+      type document
+        relations
+          define access: [group#allowed]
