@@ -119,7 +119,7 @@ jobs:
           git config user.name "melange-release-bot"
           git config user.email "melange-release-bot@users.noreply.github.com"
 
-      # mise.toml pins go, goreleaser, node, pnpm, and quill (via ubi backend)
+      # mise.toml pins go, goreleaser, node, pnpm, and quill (via github backend)
       # — one source of truth for tooling between local dev and CI.
       - uses: jdx/mise-action@v4
         with:
