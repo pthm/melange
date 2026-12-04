@@ -175,7 +175,7 @@ func buildSubjectsRecursiveRegularQuery(plan ListPlan, regularBlocks, ttuBlocks 
 	}
 
 	// Build the final query with wildcard handling
-	wildcardTailQuery := buildSubjectsWildcardTailQuery(plan)
+	wildcardTailQuery := withReincludedSubjects(plan, buildSubjectsWildcardTailQuery(plan))
 
 	return MultiCTE(ctes, wildcardTailQuery).SQL(), needsParentClosure
 }
