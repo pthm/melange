@@ -23,7 +23,7 @@ node = "24.22.1"
 pnpm = "11.28.6"
 
 # macOS code signing and notarization
-"ubi:anchore/quill" = "0.7.1"
+"github:anchore/quill" = "0.7.1"
 1password-cli = "latest"
 
 # Code search tool with semantic search (from crates.io)
