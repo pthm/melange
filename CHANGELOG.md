@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.1](https://github.com/pthm/melange/compare/v0.11.0...v0.11.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **sqlgen:** list users a nested exclusion re-includes beside the wildcard ([65f623f](https://github.com/pthm/melange/commit/65f623f46de007adc9bce2ca02cb6e66a4a4a4b3))
+* **sqlgen:** list users a nested exclusion re-includes beside the wildcard ([fce76aa](https://github.com/pthm/melange/commit/fce76aa2b51f7d49f5a695c26aeb87a8397c51f3))
+
+
+### Performance
+
+* **sqlgen:** match the self-referential userset walk frontier as an array ([e2824b1](https://github.com/pthm/melange/commit/e2824b1d6ed5b9fd57fbcd1f4b993b72b50b2869))
+* **sqlgen:** match the self-referential userset walk frontier as an array ([6113fcd](https://github.com/pthm/melange/commit/6113fcd2197720337354db8484f655781d74f25e))
+
 ## [0.11.0](https://github.com/pthm/melange/compare/v0.10.3...v0.11.0) (2026-11-09)
 
 
